@@ -58,7 +58,7 @@ Install Gotify Notifications from [extensions.gnome.org](https://extensions.gnom
 git clone https://github.com/dodog/gotify-notifications.git
 
 # Copy to extensions directory
-cp \-r gotify-notifications/gotify-notifications@dodog.github.com ~/.local/share/gnome-shell/extensions/
+cp \-r gotify-notifications/src/ ~/.local/share/gnome-shell/extensions/gotify-notifications@dodog.github.com
 
 # Compile schemas
 glib-compile-schemas  ~/.local/share/gnome-shell/extensions/gotify-notifications@dodog.github.com/schemas/
