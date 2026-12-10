@@ -9,6 +9,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Soup from 'gi://Soup';
 
@@ -17,6 +18,43 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+
+// GNOME 46/47 St.BoxLayout has no "orientation" property (it uses "vertical");
+// GNOME 48+ uses "orientation". Pick whichever this Shell supports.
+const VERTICAL_PROPS = St.BoxLayout.find_property('orientation')
+    ? { orientation: Clutter.Orientation.VERTICAL }
+    : { vertical: true };
+
+// Unredirect API differs between Shell versions:
+// older: Meta.disable_unredirect_for_display(global.display)
+// newer: global.compositor.disable_unredirect()
+// Returns true if unredirect was actually disabled (so we know to re-enable it).
+function disableUnredirect() {
+    try {
+        if (typeof global.compositor?.disable_unredirect === 'function') {
+            global.compositor.disable_unredirect();
+            return true;
+        }
+        if (typeof Meta.disable_unredirect_for_display === 'function') {
+            Meta.disable_unredirect_for_display(global.display);
+            return true;
+        }
+    } catch (e) {
+        console.error(`Gotify: disable unredirect failed: ${e}`);
+    }
+    return false;
+}
+
+function enableUnredirect() {
+    try {
+        if (typeof global.compositor?.enable_unredirect === 'function')
+            global.compositor.enable_unredirect();
+        else if (typeof Meta.enable_unredirect_for_display === 'function')
+            Meta.enable_unredirect_for_display(global.display);
+    } catch (e) {
+        console.error(`Gotify: enable unredirect failed: ${e}`);
+    }
+}
 
 // Notification Manager class to handle notification-related functionality
 const NotificationManager = GObject.registerClass(
@@ -40,7 +78,7 @@ class NotificationManager extends GObject.Object {
 
         // Create main container
         const container = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
+            ...VERTICAL_PROPS,
             style_class: 'gotify-notification',
             reactive: true,
             track_hover: true,
@@ -49,7 +87,6 @@ class NotificationManager extends GObject.Object {
 
         // Header with title and close button
         const header = new St.BoxLayout({
-            orientation: Clutter.Orientation.HORIZONTAL,
             style_class: 'gotify-header'
         });
 
@@ -111,7 +148,7 @@ class NotificationManager extends GObject.Object {
 
         // Wrap the message label
         const messageWrapper = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
+            ...VERTICAL_PROPS,
             x_expand: true
         });
         messageWrapper.add_child(messageLabel);
@@ -141,8 +178,7 @@ class NotificationManager extends GObject.Object {
         container._notificationHeight = naturalHeight;
 
         // Fix for fullscreen overlay (unredirecting)
-        global.compositor.disable_unredirect();
-        container._unredirectDisabled = true;
+        container._unredirectDisabled = disableUnredirect();
 
         // Position the notification
         const monitor = Main.layoutManager.primaryMonitor;
@@ -233,7 +269,7 @@ class NotificationManager extends GObject.Object {
 
             // Re-allow compositor unredirection 
             if (notification._unredirectDisabled) {
-                global.compositor.enable_unredirect();
+                enableUnredirect();
                 notification._unredirectDisabled = false;
             }
 
@@ -279,7 +315,7 @@ class NotificationManager extends GObject.Object {
 
         // Re-allow compositor unredirection
         if (notification._unredirectDisabled) {
-            global.compositor.enable_unredirect();
+            enableUnredirect();
             notification._unredirectDisabled = false;
         }
 
@@ -612,7 +648,7 @@ export default class GotifyExtension extends Extension {
             pollInterval,
             () => {
                 this._log('Polling for notifications...');
-                this._pollNotifications();
+                this._pollNotifications().catch(e => this._log(`Poll error: ${e}`, true));
                 return GLib.SOURCE_CONTINUE;
             }
         );
