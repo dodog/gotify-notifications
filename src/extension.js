@@ -9,6 +9,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Soup from 'gi://Soup';
 
@@ -17,6 +18,28 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
+
+// fix for GNOME 46/47 
+const SHELL_MAJOR = Number.parseInt(PACKAGE_VERSION);
+
+const VERTICAL_PROPS = SHELL_MAJOR >= 48
+    ? { orientation: Clutter.Orientation.VERTICAL }
+    : { vertical: true };
+
+function disableUnredirect() {
+    if (SHELL_MAJOR >= 48)
+        global.compositor.disable_unredirect();
+    else
+        Meta.disable_unredirect_for_display(global.display);
+}
+
+function enableUnredirect() {
+    if (SHELL_MAJOR >= 48)
+        global.compositor.enable_unredirect();
+    else
+        Meta.enable_unredirect_for_display(global.display);
+}
 
 // Notification Manager class to handle notification-related functionality
 const NotificationManager = GObject.registerClass(
@@ -40,7 +63,7 @@ class NotificationManager extends GObject.Object {
 
         // Create main container
         const container = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
+            ...VERTICAL_PROPS,
             style_class: 'gotify-notification',
             reactive: true,
             track_hover: true,
@@ -49,7 +72,6 @@ class NotificationManager extends GObject.Object {
 
         // Header with title and close button
         const header = new St.BoxLayout({
-            orientation: Clutter.Orientation.HORIZONTAL,
             style_class: 'gotify-header'
         });
 
@@ -111,7 +133,7 @@ class NotificationManager extends GObject.Object {
 
         // Wrap the message label
         const messageWrapper = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
+            ...VERTICAL_PROPS,
             x_expand: true
         });
         messageWrapper.add_child(messageLabel);
@@ -141,7 +163,7 @@ class NotificationManager extends GObject.Object {
         container._notificationHeight = naturalHeight;
 
         // Fix for fullscreen overlay (unredirecting)
-        global.compositor.disable_unredirect();
+        disableUnredirect();
         container._unredirectDisabled = true;
 
         // Position the notification
@@ -233,7 +255,7 @@ class NotificationManager extends GObject.Object {
 
             // Re-allow compositor unredirection 
             if (notification._unredirectDisabled) {
-                global.compositor.enable_unredirect();
+                enableUnredirect();
                 notification._unredirectDisabled = false;
             }
 
@@ -279,7 +301,7 @@ class NotificationManager extends GObject.Object {
 
         // Re-allow compositor unredirection
         if (notification._unredirectDisabled) {
-            global.compositor.enable_unredirect();
+            enableUnredirect();
             notification._unredirectDisabled = false;
         }
 
@@ -437,6 +459,13 @@ export default class GotifyExtension extends Extension {
         }
     }
 
+    // icons
+    _getIcon(name) {
+        return new Gio.FileIcon({
+            file: this.dir.get_child('icons').get_child(`${name}.svg`)
+        });
+    }
+
     enable() {
         // Initialize settings
         this._settings = this.getSettings();
@@ -537,7 +566,7 @@ export default class GotifyExtension extends Extension {
         this._statusIndicator = new PanelMenu.Button(0.0, this.metadata.uuid, false);
 
         this._statusIcon = new St.Icon({
-            gicon: new Gio.ThemedIcon({ name: 'bell-outline-symbolic' }),
+            gicon: this._getIcon('bell-disabled-symbolic'),
             style_class: 'system-status-icon'
         });
 
@@ -598,7 +627,7 @@ export default class GotifyExtension extends Extension {
     _updateStatusIcon() {
         const iconName = this._isConnected ?
             'bell-symbolic' : 'bell-disabled-symbolic';
-        this._statusIcon.gicon = new Gio.ThemedIcon({ name: iconName });
+        this._statusIcon.gicon = this._getIcon(iconName);
     }
 
     _startPolling() {
