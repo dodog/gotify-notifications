@@ -154,6 +154,14 @@ export default class GotifyPreferences extends ExtensionPreferences {
         });
         settings.bind('debug-mode', debugRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         group.add(debugRow);
+
+        // Hide the tray icon
+        const hideIconRow = new Adw.SwitchRow({
+            title: 'Hide Tray Icon',
+            subtitle: 'Hides icon from tray panel'
+        });
+        settings.bind('hide-tray-icon', hideIconRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        group.add(hideIconRow);
         
         page.add(group);
         window.add(page);

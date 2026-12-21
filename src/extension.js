@@ -483,6 +483,7 @@ export default class GotifyExtension extends Extension {
         this._menuItems = [];
         this._pollIntervalChangedId = null;
         this._requestTimeoutChangedId = null;
+        this._hideTrayIconChangedId = null;
 
         this._log('Enabling extension...');
 
@@ -517,6 +518,12 @@ export default class GotifyExtension extends Extension {
         if (this._requestTimeoutChangedId) {
             this._settings.disconnect(this._requestTimeoutChangedId);
             this._requestTimeoutChangedId = null;
+        }
+
+        // Clean up tray icon visibility listener
+        if (this._hideTrayIconChangedId) {
+            this._settings.disconnect(this._hideTrayIconChangedId);
+            this._hideTrayIconChangedId = null;
         }
 
         // Disconnect all stored signal handlers
@@ -609,11 +616,16 @@ export default class GotifyExtension extends Extension {
         menu.addMenuItem(clearItem);
 
         Main.panel.addToStatusArea(this.metadata.uuid, this._statusIndicator);
+        this._updateIndicatorVisibility();
 
         this._log('Status indicator created');
 
         // Update initial status
         this._updateStatusIcon();
+    }
+
+    _updateIndicatorVisibility() {
+        this._statusIndicator.visible = !this._settings.get_boolean('hide-tray-icon');
     }
 
     _toggleConnection() {
@@ -671,6 +683,11 @@ export default class GotifyExtension extends Extension {
             this._log(`Request timeout changed to ${newTimeout} seconds`);
             // NetworkClient will use the new timeout on next request
             // No need to restart anything immediately
+        });
+
+        // Show or hide the tray icon
+        this._hideTrayIconChangedId = this._settings.connect('changed::hide-tray-icon', () => {
+            this._updateIndicatorVisibility();
         });
 
         this._log('Settings change listeners registered');
