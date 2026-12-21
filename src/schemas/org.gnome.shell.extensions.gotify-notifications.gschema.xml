@@ -33,5 +33,10 @@
       <summary>Debug Mode</summary>
       <description>Show detailed logs in console</description>
     </key>
+    <key name="hide-tray-icon" type="b">
+      <default>false</default>
+      <summary>Hide Tray Icon</summary>
+      <description>Hide the Gotify icon in the top panel</description>
+    </key>
   </schema>
 </schemalist>
